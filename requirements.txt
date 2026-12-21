@@ -3,6 +3,6 @@ croniter==7.0.0
 lxml==6.2.1
 PySocks==1.7.1
 pytest==9.2.0
-redis==8.2.0
+redis==8.2.1
 responses==0.26.3
 selenium-crawler==0.1.3
