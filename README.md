@@ -1,6 +1,7 @@
 # Website Webhook
 
 [![Test Status](https://github.com/jo-hoe/website-webhook/actions/workflows/test.yml/badge.svg)](https://github.com/jo-hoe/website-webhook/actions?workflow=test)
+[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 
 Scrapes a website, sending a request in case the website is updated.
 Provides a helm chart for K8s deployments.

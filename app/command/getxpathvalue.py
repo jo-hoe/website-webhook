@@ -1,5 +1,6 @@
 import logging
-from app.command.command import PLACEHOLDER_COMMANDS_PREFIX, Command, CommandException
+
+from app.command.command import PLACEHOLDER_COMMANDS_PREFIX, Command, CommandError
 from app.scraper.scraper import Scraper
 from app.templating import template
 
@@ -23,7 +24,7 @@ class GetXPathValue(Command):
 
         if self._value is None:
             logging.error(f"Could not read value for xpath '{self._xpath}'")
-            raise CommandException(
+            raise CommandError(
                 f"Could not read value for xpath '{self._xpath}'")
 
         return False
@@ -32,6 +33,8 @@ class GetXPathValue(Command):
         result = super().replace_placeholder(input)
 
         result = template(
-            f"{PLACEHOLDER_COMMANDS_PREFIX}{self._name}.value", result, self._value or "")
+            f"{PLACEHOLDER_COMMANDS_PREFIX}{self._name}.value",
+            result,
+            self._value or "")
 
         return result

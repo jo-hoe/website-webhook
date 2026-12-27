@@ -1,0 +1,38 @@
+# https://docs.astral.sh/ruff/configuration/
+target-version = "py312"
+
+[lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes (unused imports, undefined names, …)
+    "B",   # flake8-bugbear – likely bugs and design issues
+    "C90", # mccabe cyclomatic complexity
+    "S",   # flake8-bandit security checks (≈ gosec)
+    "I",   # isort import ordering
+    "UP",  # pyupgrade – modernise syntax
+    "N",   # pep8-naming
+    "SIM", # flake8-simplify – redundant code patterns
+    "TCH", # flake8-type-checking – move pure-typing imports into TYPE_CHECKING
+    "RUF", # Ruff-native rules
+]
+
+ignore = [
+    "S101",  # allow assert (used in tests; keep S elsewhere)
+    "TCH001", # don't require moving first-party typing imports to TYPE_CHECKING
+]
+
+[lint.mccabe]
+max-complexity = 10
+
+[lint.per-file-ignores]
+"test/**/*.py" = [
+    "S",    # security rules – test helpers use hard-coded values by design
+    "N802", # test function names don't have to be lowercase
+]
+
+[format]
+# keep consistent with Black defaults
+quote-style = "double"
+indent-style = "space"
+line-ending = "auto"

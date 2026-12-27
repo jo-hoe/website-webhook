@@ -31,6 +31,14 @@ save-dependencies: ## save current dependencies
 test: ## run all tests
 	${PYTHON_DIR}pytest $(ROOT_DIR)test/
 
+.PHONY: lint
+lint: ## run ruff linter
+	${PYTHON_DIR}ruff check $(ROOT_DIR)app $(ROOT_DIR)main.py
+
+.PHONY: lint-fix
+lint-fix: ## run ruff linter and auto-fix issues
+	${PYTHON_DIR}ruff check --fix $(ROOT_DIR)app $(ROOT_DIR)main.py
+
 .PHONY: start-docker
 start-docker:
 	@docker compose -f ${ROOT_DIR}compose.yaml up --build 

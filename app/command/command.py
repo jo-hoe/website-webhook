@@ -26,10 +26,10 @@ class Command(ABC):
     @abstractmethod
     def execute(self) -> bool:
         """
-        Detect changes and stage pending state (no persistence). Return True if a callback is needed.
-        """
-        pass
+        Detect changes and stage pending state (no persistence).
 
+        Return True if a callback is needed.
+        """
 
     def replace_placeholder(self, input: str) -> str:
         result = input
@@ -40,11 +40,11 @@ class Command(ABC):
             f"{PLACEHOLDER_COMMANDS_PREFIX}{self._name}.name", result, self._name)
 
         return result
-    
+
     @property
     def name(self) -> str:
         return self._name
 
 
-class CommandException(Exception):
+class CommandError(Exception):
     pass

@@ -1,14 +1,13 @@
-import yaml
 import os
-
 from datetime import timedelta
-from typing import List, Optional
 
+import yaml
+
+from app.command.command import Command
 from app.command.commandcreator import create_command
 from app.duration import parse_duration
-from app.command.command import Command
-from app.storage.storage_factory import create_storage
 from app.storage.state_storage import StateStorage
+from app.storage.storage_factory import create_storage
 
 
 class NameValuePair:
@@ -25,10 +24,12 @@ class Callback:
     method: str
     timeout: timedelta
     retries: int
-    headers: List[NameValuePair]
-    body: List[NameValuePair]
+    headers: list[NameValuePair]
+    body: list[NameValuePair]
 
-    def __init__(self, url: str, method: str, timeout: str, retries: int, headers: List[NameValuePair], body: List[NameValuePair]) -> None:
+    def __init__(self, url: str, method: str, timeout: str, retries: int,
+                 headers: list[NameValuePair],
+                 body: list[NameValuePair]) -> None:
         self.url = url
         self.method = method
         self.retries = retries
@@ -39,15 +40,16 @@ class Callback:
 
 class StorageConfig:
     backend: str
-    redis_host: Optional[str]
-    redis_port: Optional[int]
-    redis_db: Optional[int]
-    redis_password: Optional[str]
-    redis_key_prefix: Optional[str]
+    redis_host: str | None
+    redis_port: int | None
+    redis_db: int | None
+    redis_password: str | None
+    redis_key_prefix: str | None
 
-    def __init__(self, backend: str = "memory", redis_host: Optional[str] = None,
-                 redis_port: Optional[int] = None, redis_db: Optional[int] = None,
-                 redis_password: Optional[str] = None, redis_key_prefix: Optional[str] = None) -> None:
+    def __init__(self, backend: str = "memory", redis_host: str | None = None,
+                 redis_port: int | None = None, redis_db: int | None = None,
+                 redis_password: str | None = None,
+                 redis_key_prefix: str | None = None) -> None:
         self.backend = backend
         self.redis_host = redis_host
         self.redis_port = redis_port
@@ -61,13 +63,13 @@ class Config:
     url: str
     enabled_javascript: bool
     execute_on_start: bool
-    commands: List[Command]
+    commands: list[Command]
     callback: Callback
     storage_config: StorageConfig
     storage: StateStorage
 
     def __init__(self, schedule: str, execute_on_start: bool, url: str,
-                 enabled_javascript: bool, commands: List[Command], callback: Callback,
+                 enabled_javascript: bool, commands: list[Command], callback: Callback,
                  storage_config: StorageConfig) -> None:
         self.schedule = schedule
         self.url = url
@@ -87,24 +89,35 @@ class Config:
 
 
 def create_config(path_to_yaml: str) -> Config:
-    with open(path_to_yaml, "r", encoding="utf-8") as f:
+    with open(path_to_yaml, encoding="utf-8") as f:
         config = yaml.safe_load(f)
 
-    schedule = config.get("schedule", config.get("cron", "0 * * * *"))  # Support both 'schedule' and legacy 'cron'
+    # Support both 'schedule' and legacy 'cron'
+    schedule = config.get("schedule", config.get("cron", "0 * * * *"))
     url = config.get("url", None)
     execute_on_start = config.get("executeOnStartUp", True)
     enabled_javascript = config.get("enableJavaScript", False)
     # First create storage (needed before creating commands)
     storage_section = config.get("storage", {})
     storage_config = StorageConfig(
-        backend=os.getenv("STORAGE_BACKEND", storage_section.get("backend", "memory")),
-        redis_host=os.getenv("REDIS_HOST", storage_section.get("redis", {}).get("host")),
-        redis_port=int(os.getenv("REDIS_PORT", storage_section.get("redis", {}).get("port", 6379))),
-        redis_db=int(os.getenv("REDIS_DB", storage_section.get("redis", {}).get("db", 0))),
-        redis_password=os.getenv("REDIS_PASSWORD", storage_section.get("redis", {}).get("password")),
-        redis_key_prefix=os.getenv("REDIS_KEY_PREFIX", storage_section.get("redis", {}).get("keyPrefix", "website-webhook"))
+        backend=os.getenv(
+            "STORAGE_BACKEND", storage_section.get("backend", "memory")),
+        redis_host=os.getenv(
+            "REDIS_HOST", storage_section.get("redis", {}).get("host")),
+        redis_port=int(os.getenv(
+            "REDIS_PORT",
+            storage_section.get("redis", {}).get("port", 6379))),
+        redis_db=int(os.getenv(
+            "REDIS_DB", storage_section.get("redis", {}).get("db", 0))),
+        redis_password=os.getenv(
+            "REDIS_PASSWORD",
+            storage_section.get("redis", {}).get("password")),
+        redis_key_prefix=os.getenv(
+            "REDIS_KEY_PREFIX",
+            storage_section.get("redis", {}).get(
+                "keyPrefix", "website-webhook"))
     )
-    
+
     storage = create_storage(
         backend=storage_config.backend,
         redis_host=storage_config.redis_host,
@@ -124,11 +137,12 @@ def create_config(path_to_yaml: str) -> Config:
         timeout=config.get("callback", {}).get("timeout", "24s"),
         retries=config.get("callback", {}).get("retries", 0),
         headers=[NameValuePair(name=header.get("name", None), value=header.get(
-            "value", None)) for header in config.get("callback", {}).get("headers", [])],
+            "value", None))
+            for header in config.get("callback", {}).get("headers", [])],
         body=[NameValuePair(name=body.get("name", None), value=body.get(
             "value", None)) for body in config.get("callback", {}).get("body", [])],
     )
 
     return Config(schedule=schedule, url=url, execute_on_start=execute_on_start,
-                  enabled_javascript=enabled_javascript, commands=commands, callback=callback,
-                  storage_config=storage_config)
+                  enabled_javascript=enabled_javascript, commands=commands,
+                  callback=callback, storage_config=storage_config)

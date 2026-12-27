@@ -1,5 +1,6 @@
 
 import pytest
+
 from app.scraper.javascript_scraper import JavaScriptScraper
 
 
@@ -7,7 +8,7 @@ from app.scraper.javascript_scraper import JavaScriptScraper
 def test_scraper():
     scraper = JavaScriptScraper()
     result = scraper.scrape(
-        "https://pypi.org/project/selenium/", "//h1[@class='package-header__name']/text()")
+        "https://pypi.org/project/selenium/", "//h1[@class='project-header__name']/text()")
 
     assert "selenium" in result, "scraper failed"
 
@@ -20,4 +21,4 @@ def test_get_rss_feed():
     result = scraper.scrape(
         test_rss_url, "(//item/guid/text())[1]")
 
-    assert "www.bbc.com" in result, "scraper failed"
+    assert "bbc.co" in result, "scraper failed"

@@ -1,20 +1,24 @@
-import re
 import ast
+import logging
+import re
 from typing import Any
-
 
 PLACEHOLDER_START = "<<"
 PLACEHOLDER_END = ">>"
 
-# Matches strings that look like Python literals (lists, dicts, numbers, booleans, None, or quoted strings)
+# Matches strings that look like Python literals (lists, dicts, numbers,
+# booleans, None, or quoted strings)
 _literal_regex = re.compile(
-    r"^\s*(\[.*\]|\{.*\}|'[^']*'|\"[^\"]*\"|\d+(\.\d+)?|True|False|None)\s*$", re.DOTALL)
+    r"^\s*(\[.*\]|\{.*\}|'[^']*'|\"[^\"]*\"|\d+(\.\d+)?|True|False|None)\s*$",
+    re.DOTALL)
 
 
 def template(key: str, value: Any, replace_with: str) -> Any:
     """
-    Recursively replaces all occurrences of the placeholder <<key>> in the given value with replace_with.
-    If the result looks like a Python literal (e.g., number, list, dict), it tries to convert it to the actual type.
+    Recursively replaces all occurrences of the placeholder <<key>> in the
+    given value with replace_with.
+    If the result looks like a Python literal (e.g., number, list, dict), it
+    tries to convert it to the actual type.
     Works for strings and lists of strings. Other types are returned unchanged.
     """
     # If value is a list, process each element recursively
@@ -37,7 +41,9 @@ def template(key: str, value: Any, replace_with: str) -> Any:
     if _literal_regex.match(replaced_value) and replaced_value.strip():
         try:
             return ast.literal_eval(replaced_value)
-        except Exception:
+        except (ValueError, SyntaxError):
             # If parsing fails, just return the string
-            pass
+            logging.debug(
+                "Could not parse '%s' as a literal; returning string",
+                replaced_value)
     return replaced_value
