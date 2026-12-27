@@ -1,6 +1,6 @@
 ---
 name: release
-description: Release a new version of website-webhook. This repo has TWO INDEPENDENT release channels - the container image (bump appVersion, push a `v<appVersion>` tag → image-release.yml) and the Helm chart (bump chart `version`, merge to main → chart-release.yml via the Chart.yaml path filter). Supports three release types - full (new image + chart), image-only (app code changed, appVersion bump + tag), and chart-only (chart templates/values changed, chart version bump). Uses a PR-based flow so CI (ruff + pytest on ubuntu & windows) runs green on a PR before anything is tagged or published. Run in foreground (run_in_background: false) so step progress is visible in real time.
+description: Release a new version of website-webhook. Two publish channels - the container image (bump appVersion, push a `v<appVersion>` tag, image-release.yml builds+pushes to GHCR and creates a GitHub Release) and the Helm chart (bump chart `version`, merge to main, chart-release.yml publishes via chart-releaser). CRITICAL: the chart templates default the image tag to .Chart.AppVersion, so any appVersion bump MUST also bump the chart `version` or the published chart strands users on the old image. Release types - app release (image + chart, the default when app code changes), chart-only (chart version only), and a discouraged opt-in image-only. Uses a PR-based flow so CI (ruff + pytest on ubuntu & windows) runs green before anything is tagged or published, and verifies a post-release invariant that the published chart points at the released image. Run in foreground (run_in_background: false) so step progress is visible in real time.
 allowedTools:
   - Read
   - Edit
@@ -77,37 +77,67 @@ git diff ${LAST_IMG}..HEAD -- app/ main.py requirements.txt Dockerfile charts/we
 git status --short   # also inspect the uncommitted working tree
 ```
 
+> **CRITICAL INVARIANT - an appVersion bump REQUIRES a chart version bump.**
+> The chart's workload templates (`templates/job.yaml`, `templates/cronjob.yaml`)
+> set the image tag to `{{ .Values.image.tag | default .Chart.AppVersion }}`. So the
+> DEFAULT image a `helm install` pulls is whatever `appVersion` the **published**
+> chart declares. chart-releaser only republishes when the chart `version` changes.
+> Therefore, if you bump `appVersion` and publish a new image WITHOUT also bumping
+> the chart `version`, the published chart keeps its OLD `appVersion` and every fresh
+> `helm install` silently pulls the OLD image. This exact mistake happened once
+> (image went to 3.0.5 while the published chart stayed on appVersion 3.0.4).
+> **Rule: whenever `appVersion` changes, you MUST also bump the chart `version` in
+> the same release.** There is no safe "image-only" release in this repo unless the
+> user explicitly accepts that the published chart will not point at the new image.
+
+**Pre-flight drift check - run this before choosing a type, and report any drift:**
+```bash
+PUB_CHART_TAG=$(git tag --sort=-v:refname | grep -E '^website-webhook-' | head -1)
+PUB_APPVER=$(git show "${PUB_CHART_TAG}:charts/website-webhook/Chart.yaml" 2>/dev/null | grep -E '^appVersion:' | awk '{print $2}' | tr -d '"')
+LATEST_IMG_TAG=$(git tag --sort=-v:refname | grep -E '^v[0-9]' | head -1 | sed 's/^v//')
+echo "published chart ${PUB_CHART_TAG} declares appVersion=${PUB_APPVER}; latest image tag=v${LATEST_IMG_TAG}"
+[ "$PUB_APPVER" != "$LATEST_IMG_TAG" ] && echo "DRIFT: the published chart points at a DIFFERENT image than the latest image tag. A release that touches the app MUST bump the chart version to realign." || echo "OK: published chart appVersion matches latest image tag."
+```
+
 **Determine release type from the diff AND the working tree:**
 - **No release needed** - only non-app, non-chart files changed (`.claude/`, docs,
   CI config, tests-only). Still land any uncommitted changes via the Step 4 PR flow
   with NO version bump, then stop (no tag, no chart bump).
   Report: `[Step 1/7] No version bump needed - opening PR for non-release changes.`
-- **Image-only release** - app code changed (`app/`, `main.py`, `requirements.txt`,
-  `Dockerfile`) but no chart template/values change. Bump **`appVersion`** only.
-  Publishes a new image via the `v<appVersion>` tag. Chart is not re-published.
-- **Chart-only release** - only chart files changed (`charts/website-webhook/`,
-  excluding an appVersion-only edit), no app code. Bump **chart `version`** only,
+- **App release (image + chart) - THE DEFAULT when app code changes** - app code
+  changed (`app/`, `main.py`, `requirements.txt`, `Dockerfile`). Bump **BOTH**
+  `appVersion` (new image) AND chart `version` (so the published chart points at the
+  new image). This is the full-release flow: push+build the `v<appVersion>` image
+  tag FIRST (Step 4b), then merge the chart bump to main (Step 4c) so the chart
+  references an image that already exists. Do NOT bump appVersion alone.
+- **Chart-only release** - only chart files changed (`charts/website-webhook/`),
+  no app code, and `appVersion` is NOT changing. Bump **chart `version`** only,
   leave `appVersion` unchanged. Publishes via merge-to-main (Chart.yaml path filter).
-- **Full release** - both app code AND chart changed, or you are cutting a coordinated
-  release. Bump **both** `appVersion` and chart `version`. Image tag is pushed and
-  built FIRST (Step 4b), THEN the chart bump is merged to main (Step 4c) so the chart
-  references an image that already exists.
-
-> appVersion and chart version are INDEPENDENT here (currently appVersion `3.0.4`,
-> chart `2.3.6`). Do not sync them. Bump each on its own semver track.
+- **Image-only (DISCOURAGED, explicit opt-in only)** - bump `appVersion` and push a
+  `v<appVersion>` tag but do NOT bump the chart `version`. This publishes a new image
+  the published chart will NOT use by default (see the CRITICAL INVARIANT above). Only
+  take this path if the user, after being warned, explicitly confirms they will pin
+  `image.tag` in their values and do not want the chart realigned. Otherwise treat an
+  appVersion change as an "App release (image + chart)".
 
 Confirm the target version(s) with the user if not obvious from the changes.
 
-Report: `[Step 1/7] ✓ Release type: <full|image-only|chart-only>, chart version: <v>, appVersion: <v>`
+Report: `[Step 1/7] ✓ Release type: <app(image+chart)|chart-only|image-only(opt-in)>, chart version: <v>, appVersion: <v>`
 
 ### Step 2 - Bump Chart.yaml
 
 Report: `[Step 2/7] Bumping Chart.yaml...`
 
 Edit `charts/website-webhook/Chart.yaml` for the chosen type:
-- **Image-only:** bump `appVersion: "<new-app-version>"` only.
-- **Chart-only:** bump `version: <new-chart-version>` only.
-- **Full:** bump both.
+- **App release (image + chart):** bump BOTH `appVersion: "<new-app-version>"` and
+  chart `version: <new-chart-version>`.
+- **Chart-only:** bump chart `version: <new-chart-version>` only.
+- **Image-only (opt-in, discouraged):** bump `appVersion: "<new-app-version>"` only -
+  but only after the user has explicitly accepted the stale-chart consequence.
+
+Also update `charts/website-webhook/README.md` badges to match whatever you bumped
+(Version badge for a chart `version` change, AppVersion badge for an `appVersion`
+change); leave a badge untouched if its field did not change.
 
 This bump is committed as part of the PR in Step 4 so CI validates it - do NOT bump
 on a detached/main working tree.
@@ -314,11 +344,10 @@ helm repo add website-webhook https://jo-hoe.github.io/website-webhook 2>/dev/nu
 helm search repo website-webhook/website-webhook --version <chart-version>   # may lag until Pages deploys - retry a few times
 ```
 
-**Image** (full / image-only). An image release does NOT create a GitHub
-Release and does NOT appear in `gh release list` - `image-release.yml` only
-builds and pushes a container to GHCR. So the correct verification is the
-"Release Image" workflow run on the `v<new-app-version>` tag, NOT a GitHub
-Release lookup. Confirm the run succeeded:
+**Image** (app release / image-only). `image-release.yml` builds and pushes the
+container to GHCR and (since it was given `contents: write`) also creates a GitHub
+Release for the `v<new-app-version>` tag. Verify the workflow run succeeded - that
+run conclusion is the authoritative signal:
 ```bash
 IMG_RUN=$(timeout 25 gh run list --repo jo-hoe/website-webhook --branch v<new-app-version> \
   --workflow "Release Image" --limit 1 --json databaseId -q '.[0].databaseId')
@@ -328,10 +357,31 @@ echo "image build: ${S:-?}/${C:-pending}"
 [ "$S" = "completed" ] && [ "$C" = "success" ] \
   && echo "image published: ghcr.io/jo-hoe/website-webhook:<new-app-version>" \
   || { echo "image build not successful - investigate"; exit 1; }
+# optional: confirm the GitHub Release the workflow creates
+gh release view v<new-app-version> --repo jo-hoe/website-webhook >/dev/null 2>&1 \
+  && echo "GitHub Release v<new-app-version> present" || echo "note: GitHub Release v<new-app-version> not found yet (may still be creating)"
 ```
 (The GHCR package API needs `read:packages`, which may be unavailable, so the
-build-run conclusion is the authoritative signal. Do not expect a new entry in
-`gh release list` for an image-only release.)
+build-run conclusion is the authoritative signal for the image itself.)
+
+**POST-RELEASE INVARIANT (run for every app release / image-only) - the published
+chart must point at the released image.** This is the guard against the stale-chart
+mistake. The published chart's `appVersion` must equal the image version just
+released (unless the user explicitly chose the discouraged image-only path):
+```bash
+helm repo add website-webhook https://jo-hoe.github.io/website-webhook 2>/dev/null; helm repo update website-webhook >/dev/null 2>&1
+PUB_APPVER=$(helm search repo website-webhook/website-webhook --version <chart-version> -o json 2>/dev/null | grep -oE '"app_version":"[^"]*"' | head -1 | cut -d'"' -f4)
+echo "published chart <chart-version> appVersion=${PUB_APPVER:-?}; released image=<new-app-version>"
+if [ "$PUB_APPVER" != "<new-app-version>" ]; then
+  echo "✗ INVARIANT VIOLATED: the published chart does not point at the released image."
+  echo "  A fresh 'helm install' will pull the WRONG image. You must bump the chart version"
+  echo "  and republish the chart carrying appVersion=<new-app-version> (chart-only release)."
+  exit 1
+fi
+echo "✓ invariant holds: published chart appVersion matches released image"
+```
+(Skip the invariant ONLY for a pure chart-only release that did not change the image,
+or the explicit opt-in image-only path the user accepted.)
 
 If a verification fails, report the error and stop.
 
@@ -352,11 +402,14 @@ Report: `[Step 7/7] ✓ Branch release/<new-version> deleted`
 
 Report what was released:
 - PR: `#<n>` merged to main with green CI (ruff + pytest on ubuntu & windows)
-- Chart: GitHub Release `website-webhook-<chart-version>` + gh-pages index lists it, or `unchanged` (image-only)
-- Image: `ghcr.io/jo-hoe/website-webhook:<new-app-version>`, or `unchanged` (chart-only)
+- Chart: GitHub Release `website-webhook-<chart-version>` + gh-pages index lists it (appVersion `<app-version>`), or `unchanged` (image-only opt-in)
+- Image: `ghcr.io/jo-hoe/website-webhook:<new-app-version>` + GitHub Release `v<new-app-version>`, or `unchanged` (chart-only)
+- Invariant: published chart `<chart-version>` appVersion == released image `<new-app-version>` (or N/A for chart-only with no image change)
 
-> **Set expectations so the maintainer is not confused:** for an image-only
-> release, `gh release list` will NOT change - the newest GitHub Release stays
-> whatever the last CHART release was. That is correct, not a failure. A new
-> image shows up only in GHCR (and as the pushed `v<app-version>` git tag),
-> never as a GitHub Release. Only chart releases create GitHub Release entries.
+> **Two facts about this repo's Releases page, so nobody is confused:**
+> - Image tags (`v<app-version>`) AND chart releases (`website-webhook-<chart-version>`)
+>   BOTH create GitHub Releases now (the image one since `image-release.yml` got
+>   `contents: write`). So an app release adds a `v<app-version>` entry.
+> - A chart-only release adds only a `website-webhook-<chart-version>` entry and no
+>   new image. A chart-only release that exists solely to realign a stale chart (bump
+>   chart `version`, keep `appVersion`) is normal and expected.
