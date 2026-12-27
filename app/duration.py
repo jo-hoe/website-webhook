@@ -1,7 +1,7 @@
 
 
-from datetime import timedelta
 import re
+from datetime import timedelta
 
 
 def parse_duration(duration_string: str) -> timedelta:

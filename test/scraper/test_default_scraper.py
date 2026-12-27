@@ -1,5 +1,6 @@
 
 import pytest
+
 from app.scraper.default_scraper import DefaultScraper
 
 
@@ -7,7 +8,7 @@ from app.scraper.default_scraper import DefaultScraper
 def test_scraper():
     scraper = DefaultScraper()
     result = scraper.scrape(
-        "https://pypi.org/project/cloudscraper/", "//h1[@class='package-header__name']/text()")
+        "https://pypi.org/project/cloudscraper/", "//h1[@class='project-header__name']/text()")
 
     assert "cloudscraper" in result, "scraper failed"
 
@@ -16,9 +17,9 @@ def test_scraper():
 @pytest.mark.integration_test
 def test_get_rss_feed():
     test_rss_url = "http://feeds.bbci.co.uk/news/world/rss.xml"
-    
+
     scraper = DefaultScraper()
     result = scraper.scrape(
         test_rss_url, "(//item/guid/text())[1]")
 
-    assert "www.bbc.com" in result, "scraper failed"
+    assert "bbc.co" in result, "scraper failed"

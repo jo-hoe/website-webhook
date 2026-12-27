@@ -1,9 +1,8 @@
 
 import logging
-from time import sleep
-from threading import Thread, Event
+from collections.abc import Callable
 from datetime import datetime
-from typing import Callable, Optional
+from threading import Event, Thread
 
 from croniter import croniter
 
@@ -25,15 +24,21 @@ def execute_once(config_path: str) -> None:
     logging.info("Commands executed successfully")
 
 
-def simulate_once(config_path: str, preset_value: Optional[str]) -> None:
-    """Execute commands once with a logging-only callback handler. Used for simulate mode."""
+def simulate_once(config_path: str, preset_value: str | None) -> None:
+    """Execute commands once with a logging-only callback handler. Used for
+    simulate mode."""
     config = create_config(config_path)
     if preset_value is not None:
         for cmd in config.commands:
             if isinstance(cmd, TriggerCallbackOnChangedState):
-                cmd._set_state(TriggerCallbackOnChangedState.STATE_KEY_CURRENT, preset_value)
-                cmd._set_state(TriggerCallbackOnChangedState.STATE_KEY_PREVIOUS, preset_value)
-    invoker = CommandInvoker(config.commands, config.callback, LoggingCallbackHandler())
+                cmd._set_state(
+                    TriggerCallbackOnChangedState.STATE_KEY_CURRENT,
+                    preset_value)
+                cmd._set_state(
+                    TriggerCallbackOnChangedState.STATE_KEY_PREVIOUS,
+                    preset_value)
+    invoker = CommandInvoker(
+        config.commands, config.callback, LoggingCallbackHandler())
     logging.info("Executing commands in simulate mode")
     invoker.execute_all_commands()
     logging.info("Simulate run complete")
@@ -72,10 +77,9 @@ def schedule_process(config: Config, func: Callable) -> None:
 
         seconds_to_wait = (next_execution - datetime.now()).total_seconds()
         logging.info(f"Waiting {seconds_to_wait}s for next execution")
-        if seconds_to_wait > 0:
-            if _shutdown_event.wait(timeout=seconds_to_wait):
-                logging.info("Shutdown requested, stopping scheduler")
-                break
+        if seconds_to_wait > 0 and _shutdown_event.wait(timeout=seconds_to_wait):
+            logging.info("Shutdown requested, stopping scheduler")
+            break
 
         if _shutdown_event.is_set():
             break

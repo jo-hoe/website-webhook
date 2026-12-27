@@ -1,16 +1,15 @@
 
 import logging
+
 from lxml import etree
-
-from app.scraper.scraper import Scraper
-
 from selenium.common.exceptions import TimeoutException, WebDriverException
 from selenium.webdriver.common.by import By
-from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.remote.webdriver import WebDriver
-from selenium.webdriver.support import expected_conditions as EC
-
+from selenium.webdriver.support import expected_conditions as ec
+from selenium.webdriver.support.ui import WebDriverWait
 from selenium_crawler import create_webdriver
+
+from app.scraper.scraper import Scraper
 
 
 class JavaScriptScraper(Scraper):
@@ -52,7 +51,9 @@ class JavaScriptScraper(Scraper):
                 try:
                     webdriver.quit()
                 except WebDriverException as e:
-                    logging.warning(f"WebDriver quit failed (browser may have already crashed): {e.msg}")
+                    logging.warning(
+                        f"WebDriver quit failed (browser may have already "
+                        f"crashed): {e.msg}")
                 del webdriver
 
         return result
@@ -60,11 +61,11 @@ class JavaScriptScraper(Scraper):
     def wait_for_element(self, webdriver: WebDriver, xpath: str):
         try:
             elements = WebDriverWait(webdriver, self.DEFAULT_WAIT_TIMEOUT).until(
-                EC.presence_of_all_elements_located(
+                ec.presence_of_all_elements_located(
                     (By.XPATH, xpath))
             )
-        except TimeoutException:
-            raise Exception(f"could not find '{xpath}' in '{
-                            webdriver.current_url}'")
+        except TimeoutException as e:
+            raise Exception(
+                f"could not find '{xpath}' in '{webdriver.current_url}'") from e
 
         return elements

@@ -15,7 +15,14 @@ jobs:
         uses: dependabot/fetch-metadata@v3
         with:
           github-token: "${{ secrets.GITHUB_TOKEN }}"
-      - name: Enable auto-merge for Dependabot PRs
+      # Only auto-merge semver version bumps (patch, minor, major).
+      # Branch protection on `main` holds the merge until all required
+      # status checks (lint + tests) are green, so `--auto` never merges
+      # a PR with failing tests.
+      - name: Enable auto-merge for Dependabot version bumps
+        if: steps.metadata.outputs.update-type == 'version-update:semver-patch' ||
+            steps.metadata.outputs.update-type == 'version-update:semver-minor' ||
+            steps.metadata.outputs.update-type == 'version-update:semver-major'
         run: gh pr merge --auto --merge "$PR_URL"
         env:
           PR_URL: ${{github.event.pull_request.html_url}}

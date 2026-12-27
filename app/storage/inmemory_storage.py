@@ -1,5 +1,5 @@
 import logging
-from typing import Dict, Optional
+
 from app.storage.state_storage import StateStorage
 
 
@@ -7,10 +7,10 @@ class InMemoryStorage(StateStorage):
     """In-memory implementation of state storage using a dictionary."""
 
     def __init__(self) -> None:
-        self._storage: Dict[str, str] = {}
+        self._storage: dict[str, str] = {}
         logging.info("Initialized in-memory state storage")
 
-    def get(self, key: str) -> Optional[str]:
+    def get(self, key: str) -> str | None:
         """Retrieve a value from in-memory storage."""
         return self._storage.get(key)
 

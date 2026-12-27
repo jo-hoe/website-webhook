@@ -3,7 +3,7 @@ from app.scraper.javascript_scraper import JavaScriptScraper
 from app.scraper.scraper import Scraper
 
 
-class ScraperFactory():
+class ScraperFactory:
 
     @staticmethod
     def get_scraper(enabled_javascript: bool) -> Scraper:

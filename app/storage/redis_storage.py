@@ -1,17 +1,19 @@
 import logging
+
 import redis
-from typing import Optional
+
 from app.storage.state_storage import StateStorage
 
 
 class RedisStorage(StateStorage):
     """Redis implementation of state storage."""
 
-    def __init__(self, host: str = "localhost", port: int = 6379, db: int = 0, 
-                 password: Optional[str] = None, key_prefix: str = "website-webhook") -> None:
+    def __init__(self, host: str = "localhost", port: int = 6379, db: int = 0,
+                 password: str | None = None,
+                 key_prefix: str = "website-webhook") -> None:
         """
         Initialize Redis storage.
-        
+
         Args:
             host: Redis host address
             port: Redis port number
@@ -29,20 +31,22 @@ class RedisStorage(StateStorage):
             socket_connect_timeout=5,
             socket_timeout=5
         )
-        
+
         # Test connection
         try:
             self._redis.ping()
-            logging.info(f"Initialized Redis state storage at {host}:{port} (db={db}, prefix={key_prefix})")
+            logging.info(
+                f"Initialized Redis state storage at {host}:{port} "
+                f"(db={db}, prefix={key_prefix})")
         except Exception as e:
             logging.error(f"Failed to connect to Redis at {host}:{port}: {e}")
-            raise ConnectionError(f"Could not connect to Redis: {e}")
+            raise ConnectionError(f"Could not connect to Redis: {e}") from e
 
     def _prefixed_key(self, key: str) -> str:
         """Add prefix to key for isolation."""
         return f"{self._key_prefix}:{key}"
 
-    def get(self, key: str) -> Optional[str]:
+    def get(self, key: str) -> str | None:
         """Retrieve a value from Redis."""
         try:
             prefixed_key = self._prefixed_key(key)

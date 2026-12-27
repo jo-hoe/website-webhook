@@ -1,8 +1,6 @@
 import json
 import logging
 
-from typing import List
-
 import requests
 
 from app.command.callback_handler import CallbackHandler
@@ -13,7 +11,12 @@ from app.config import Callback, NameValuePair
 
 class CommandInvoker:
 
-    def __init__(self, commands: List[Command], callback: Callback, handler: CallbackHandler) -> None:
+    def __init__(
+        self,
+        commands: list[Command],
+        callback: Callback,
+        handler: CallbackHandler,
+    ) -> None:
         self.commands = commands
         self.callback = callback
         self.handler = handler
@@ -22,47 +25,59 @@ class CommandInvoker:
     def execute_all_commands(self) -> None:
         """
         Execute all commands with a strict execute/commit lifecycle.
+
         - Always call command.execute() first (no persistence).
         - If any command requests a callback, build and handle it.
-        - Commit state only after a successful callback, or immediately if no callback is required.
+        - Commit state only after a successful callback, or immediately if
+          no callback is required.
         """
-        trigger_any = False
+        trigger_any = self._execute_commands()
 
+        request = self._resolve_request(trigger_any)
+
+        if request is None:
+            self._commit_all()
+            logging.info("No callback required")
+            return
+
+        logging.info("Sending callback")
+        if self.handler.handle(request, self.callback):
+            logging.info("Callback sent successfully")
+            self.cached_request = None
+            self._commit_all()
+        else:
+            logging.error("Callback send failed, caching request")
+            self.cached_request = request
+            raise RuntimeError("Callback send failed")
+
+    def _execute_commands(self) -> bool:
+        """Run every command, returning True if any requests a callback."""
+        trigger_any = False
         for command in self.commands:
             try:
                 result = command.execute()
                 trigger_any = result or trigger_any
             except Exception as ex:
                 logging.error(
-                    f"Command '{command.name}' failed due to exception '{ex}'. Cancelling execution.")
+                    f"Command '{command.name}' failed due to exception '{ex}'. "
+                    "Cancelling execution.")
                 raise
+        return trigger_any
 
-        request = None
+    def _resolve_request(self, trigger_any: bool):
+        """Pick the request to send: a fresh one, the cached one, or none."""
         if trigger_any:
-            request = self._build_request()
-        elif self.cached_request is not None:
+            return self._build_request()
+        if self.cached_request is not None:
             logging.info("Using cached request")
-            request = self.cached_request
+            return self.cached_request
+        return None
 
-        if request is not None:
-            logging.info("Sending callback")
-            success = self.handler.handle(request, self.callback)
-
-            if success:
-                logging.info("Callback sent successfully")
-                self.cached_request = None
-                for cmd in self.commands:
-                    if isinstance(cmd, StatefulCommand):
-                        cmd.commit_state()
-            else:
-                logging.error("Callback send failed, caching request")
-                self.cached_request = request
-                raise RuntimeError("Callback send failed")
-        else:
-            for cmd in self.commands:
-                if isinstance(cmd, StatefulCommand):
-                    cmd.commit_state()
-            logging.info("No callback required")
+    def _commit_all(self) -> None:
+        """Commit pending state for every stateful command."""
+        for cmd in self.commands:
+            if isinstance(cmd, StatefulCommand):
+                cmd.commit_state()
 
     def _build_request(self):
         templated_headers = self.callback.headers
@@ -82,8 +97,13 @@ class CommandInvoker:
             data=json.dumps(data),
         ).prepare()
 
-    def _template(self, input: List[NameValuePair], command: Command) -> List[NameValuePair]:
+    def _template(
+        self, input: list[NameValuePair], command: Command
+    ) -> list[NameValuePair]:
         return [
-            NameValuePair(name=element.name, value=command.replace_placeholder(element.value))
+            NameValuePair(
+                name=element.name,
+                value=command.replace_placeholder(element.value),
+            )
             for element in input
         ]

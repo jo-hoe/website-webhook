@@ -1,9 +1,14 @@
+import logging
 import os
 import signal
 import sys
-import logging
 
-from app.websitewebhook import start_with_schedule, shutdown, execute_once, simulate_once
+from app.websitewebhook import (
+    execute_once,
+    shutdown,
+    simulate_once,
+    start_with_schedule,
+)
 
 DEFAULT_CONFIG_PATH = "/run/config/config.yaml"
 
